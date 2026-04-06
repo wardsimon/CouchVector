@@ -1,0 +1,12 @@
+[run]
+branch = True
+omit =
+    tests/*
+    src/couchvector/db/couchdb.py
+    src/couchvector/db/postgres/base.py
+
+[report]
+omit =
+    tests/*
+    src/couchvector/db/couchdb.py
+    src/couchvector/db/postgres/base.py

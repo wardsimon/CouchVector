@@ -1,0 +1,137 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DATABASE:-postgres_db}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USERNAME:-postgres} -d ${POSTGRES_DATABASE:-postgres_db}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  couchdb:
+    image: couchdb:3
+    environment:
+      COUCHDB_USER: ${COUCHDB_USERNAME:-admin}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:-password}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5984/_up | grep -q '\"status\":\"ok\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - couchdb_data:/opt/couchdb/data
+    ports:
+      - "5984:5984"
+
+  migrate:
+    build: .
+    command: uv run alembic upgrade head
+    environment:
+      RUNTIME_ROLE: migrator
+      COUCHDB_HOST: couchdb
+      COUCHDB_PORT: 5984
+      COUCHDB_USERNAME: ${COUCHDB_USERNAME:-admin}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:-password}
+      COUCHDB_DATABASE: ${COUCHDB_DATABASE:-obsidian_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-postgres_db}
+      COUCHVECTOR_API_KEY: ${COUCHVECTOR_API_KEY:-dev-api-key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build: .
+    command: uv run uvicorn couchvector.runtime.web:app --host 0.0.0.0 --port 8000
+    environment:
+      RUNTIME_ROLE: web
+      COUCHDB_HOST: couchdb
+      COUCHDB_PORT: 5984
+      COUCHDB_USERNAME: ${COUCHDB_USERNAME:-admin}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:-password}
+      COUCHDB_DATABASE: ${COUCHDB_DATABASE:-obsidian_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-postgres_db}
+      COUCHVECTOR_API_KEY: ${COUCHVECTOR_API_KEY:-dev-api-key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      couchdb:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: .
+    command: uv run python -m couchvector.runtime.worker
+    environment:
+      RUNTIME_ROLE: worker
+      WORKER_CONSUMER_NAME: ${WORKER_CONSUMER_NAME:-default-worker}
+      WORKER_RECONNECT_INITIAL_SECONDS: ${WORKER_RECONNECT_INITIAL_SECONDS:-1}
+      WORKER_RECONNECT_MAX_SECONDS: ${WORKER_RECONNECT_MAX_SECONDS:-60}
+      COUCHDB_HOST: couchdb
+      COUCHDB_PORT: 5984
+      COUCHDB_USERNAME: ${COUCHDB_USERNAME:-admin}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:-password}
+      COUCHDB_DATABASE: ${COUCHDB_DATABASE:-obsidian_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-postgres_db}
+      COUCHVECTOR_API_KEY: ${COUCHVECTOR_API_KEY:-dev-api-key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      couchdb:
+        condition: service_healthy
+
+  mcp:
+    build: .
+    command: uv run python -m couchvector.runtime.mcp
+    environment:
+      RUNTIME_ROLE: mcp
+      MCP_DEFAULT_CALLER_ID: ${MCP_DEFAULT_CALLER_ID:-default}
+      MCP_ALLOWED_SOURCES: ${MCP_ALLOWED_SOURCES:-}
+      MCP_CAN_REINGEST: ${MCP_CAN_REINGEST:-false}
+      MCP_CAN_UPDATE_CONTENT: ${MCP_CAN_UPDATE_CONTENT:-false}
+      SOURCE_PREFIX_MAP: ${SOURCE_PREFIX_MAP:-}
+      COUCHDB_HOST: couchdb
+      COUCHDB_PORT: 5984
+      COUCHDB_USERNAME: ${COUCHDB_USERNAME:-admin}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:-password}
+      COUCHDB_DATABASE: ${COUCHDB_DATABASE:-obsidian_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-postgres_db}
+      COUCHVECTOR_API_KEY: ${COUCHVECTOR_API_KEY:-dev-api-key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
+  couchdb_data:

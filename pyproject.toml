@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "CouchVector"
+version = "0.1.0"
+description = "CouchDB to pgvector ingestion and retrieval service."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "alembic",
+    "fastmcp",
+    "fastapi",
+    "llama-index-core",
+    "llama-index-embeddings-openai",
+    "openai",
+    "pgvector",
+    "pydantic-ai",
+    "psycopg2-binary",
+    "pycouchdb",
+    "pydantic",
+    "pydantic-settings",
+    "python-dotenv",
+    "python-frontmatter",
+    "rich",
+    "sqlalchemy",
+    "typer",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov",
+    "ruff",
+]
+
+[project.scripts]
+couchvector = "couchvector.cli:main"
+couchvector-worker = "couchvector.cli:worker_main"
+couchvector-migrate = "couchvector.cli:migrate_main"
+couchvector-mcp = "couchvector.cli:mcp_main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/couchvector"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "RUF", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ARG001"]
